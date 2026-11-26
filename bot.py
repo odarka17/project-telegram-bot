@@ -1,12 +1,15 @@
 import telegram
 from telegram import Update
-from telegram.ext import ApplicationBuilder, CallbackQueryHandler, ContextTypes, CommandHandler
+from telegram.ext import (ApplicationBuilder, CallbackQueryHandler, ContextTypes, CommandHandler, MessageHandler,
+                            filters)
 
 import credentials
 from gpt import ChatGptService
 from util import (load_message, send_text, send_image, show_main_menu,
                   default_callback_handler, load_prompt, send_text_buttons, button_callback_handler)
 
+chat_gpt = ChatGptService(credentials.CHAT_GPT_TOKEN)
+app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = load_message('main')
@@ -24,24 +27,30 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     })
 
 async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    promt_text = load_prompt('random')
-    chat_gpt.set_prompt(promt_text)
+    prompt_text = load_prompt('random')
+    chat_gpt.set_prompt(prompt_text)
     response = await chat_gpt.send_message_list()
     await send_image(update,context,'random')
+    await send_text(update,context,load_message('random'))
     await send_text(update,context,response)
 
-async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    text = load_message('gpt')
-    await send_image(update,context,'gpt')
-    await send_text(update,context,text)
-    # message = chat_gpt.add_message(update.message)
-    # resp = await chat_gpt.send_message_list()
-    # await send_text(update,context,message)
+# async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
+#     text = load_message('gpt')
+#     gpt_prompt = load_prompt('gpt')
+#     chat_gpt.set_prompt(gpt_prompt)
+#     await send_image(update,context,'gpt')
+#     await send_text(update,context,text)
+
+# async def answer_gpt(update: Update,context:ContextTypes.DEFAULT_TYPE):
+#     await chat_gpt.add_message(update.message.text)
+#     response = await chat_gpt.send_message_list()
+#     await send_text(update,context,response)
 
 async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = load_message('talk')
+    await send_image(update, context, 'talk')
     await send_text(update,context,text)
-    await send_image(update,context,'talk')
+
     d = {
         'talk_cobain': 'Курт Кобейн',
         'talk_queen': 'Єлизавета II',
@@ -49,17 +58,29 @@ async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
         'talk_nietzsche': 'Фрідріх Ніцше',
         'talk_hawking': 'Стівен Гокінг'}
     await send_text_buttons(update, context,
-                            buttons=d,text='Обери:' )
+                            buttons=d)
 
-chat_gpt = ChatGptService(credentials.CHAT_GPT_TOKEN)
-app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
+async def quiz(update:Update,context: ContextTypes.DEFAULT_TYPE):
+    await send_image(update, context, 'quiz')
+    await send_text(update,context,load_message('quiz'))
+    buttons = {'quiz_prog':"Python",
+               'quiz_math': "Математика",
+               'quiz_biology': "Біологія",
+               "quiz_more": "Ще"}
+    await send_text_buttons(update,context,buttons)
+
+
+
+
 # Зареєструвати обробник команди можна так:
 app.add_handler(CommandHandler('start', start))
 app.add_handler(CommandHandler('random',random))
 # app.add_handler(CommandHandler('gpt',gpt))
 app.add_handler(CommandHandler('talk',talk))
+app.add_handler(CommandHandler('quiz',quiz))
 
 # Зареєструвати обробник колбеку можна так:
-app.add_handler(CallbackQueryHandler(button_callback_handler))#, pattern='^app_.*'))
+app.add_handler(CallbackQueryHandler(button_callback_handler) )
+# app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND,answer_gpt))
 # app.add_handler(CallbackQueryHandler(default_callback_handler))
 app.run_polling()
