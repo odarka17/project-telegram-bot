@@ -1,3 +1,4 @@
+from openai.types.beta import agent_wait_for_subagents_call_item
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, \
     BotCommand, MenuButtonCommands, BotCommandScopeChat, MenuButtonDefault
 from telegram import Update
@@ -23,9 +24,12 @@ async def send_text(update: Update, context: ContextTypes.DEFAULT_TYPE,
         return await update.message.reply_text(message)
 
     text = text.encode('utf16', errors='surrogatepass').decode('utf16')
-    return await context.bot.send_message(chat_id=update.effective_chat.id,
+
+    msg = await context.bot.send_message(chat_id=update.effective_chat.id,
                                           text=text,
                                           parse_mode=ParseMode.MARKDOWN)
+    context.user_data['last_bot_msg_id'] = msg.message_id
+    return msg
 
 
 # надсилає в чат html повідомлення
@@ -37,19 +41,45 @@ async def send_html(update: Update, context: ContextTypes.DEFAULT_TYPE,
 
 
 # надсилає в чат текстове повідомлення, та додає до нього кнопки
-async def send_text_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE,
-                            buttons: dict,text: str) -> Message:
+# async def send_text_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE,
+#                             buttons: dict,text: str) -> Message:
+#     keyboard = []
+#     for key, value in buttons.items():
+#         button = InlineKeyboardButton(str(value), callback_data=str(key))
+#         keyboard.append([button])
+#     reply_markup = InlineKeyboardMarkup(keyboard)
+#
+#     text = text.encode('utf16', errors='surrogatepass').decode('utf16')
+#     return await context.bot.send_message(
+#         update.effective_message.chat_id,
+#         text=text, reply_markup=reply_markup,
+#         message_thread_id=update.effective_message.message_thread_id)
 
-    text = text.encode('utf16', errors='surrogatepass').decode('utf16')
+##########  my button
+async def send_text_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE,
+                            buttons: dict, text: str | None = None) -> Message | bool:
+    chat_id = update.effective_chat.id
+    last_msg_id = context.user_data.get('last_bot_msg_id')
+
     keyboard = []
     for key, value in buttons.items():
         button = InlineKeyboardButton(str(value), callback_data=str(key))
         keyboard.append([button])
     reply_markup = InlineKeyboardMarkup(keyboard)
-    return await context.bot.send_message(
-        update.effective_message.chat_id,
-        text=text, reply_markup=reply_markup,
-        message_thread_id=update.effective_message.message_thread_id)
+
+    if text is None:
+
+        return await context.bot.edit_message_reply_markup(
+        chat_id=chat_id,
+        message_id=last_msg_id,
+        reply_markup=reply_markup
+    )
+    else:
+        text = text.encode('utf16', errors='surrogatepass').decode('utf16')
+        return await context.bot.send_message(
+            update.effective_message.chat_id,
+            text=text, reply_markup=reply_markup,
+            message_thread_id=update.effective_message.message_thread_id)
 
 
 # надсилає в чат фото
@@ -85,7 +115,7 @@ def load_message(name):
         return file.read()
 
 
-# завантажує промпт з папки /resources/messages/
+# завантажує промпт з папки /resources/prompts/
 def load_prompt(name):
     with open("resources/prompts/" + name + ".txt", "r",
               encoding="utf8") as file:
@@ -103,11 +133,18 @@ async def button_callback_handler(update: Update,
     await update.callback_query.answer()
     query = update.callback_query.data
     if 'talk' in query:
+        talk_prompt = load_prompt(query)
+        ChatGptService.set_prompt(talk_prompt)
         await send_image(update, context, query)
-        talk_promt = load_prompt(query)
-        ChatGptService.set_prompt(talk_promt)
         response = await ChatGptService.send_message_list()
         await send_text(update,context,response)
+    if 'quiz' in query:
+        quiz_prompt = load_prompt('quiz')
+        ChatGptService.set_prompt(quiz_prompt)
+        await send_image(update, context, query)
+        response = await ChatGptService.send_message_list()
+        await send_text(update, context, response)
+
 
 
 class Dialog:
