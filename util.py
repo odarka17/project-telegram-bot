@@ -4,6 +4,8 @@ from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
+from gpt import ChatGptService
+
 
 # конвертує об'єкт user в рядок
 def dialog_user_info_to_str(user_data) -> str:
@@ -36,7 +38,8 @@ async def send_html(update: Update, context: ContextTypes.DEFAULT_TYPE,
 
 # надсилає в чат текстове повідомлення, та додає до нього кнопки
 async def send_text_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE,
-                            text: str, buttons: dict) -> Message:
+                            buttons: dict,text: str) -> Message:
+
     text = text.encode('utf16', errors='surrogatepass').decode('utf16')
     keyboard = []
     for key, value in buttons.items():
@@ -94,6 +97,17 @@ async def default_callback_handler(update: Update,
     await update.callback_query.answer()
     query = update.callback_query.data
     await send_html(update, context, f'You have pressed button with {query} callback')
+
+async def button_callback_handler(update: Update,
+                                   context: ContextTypes.DEFAULT_TYPE):
+    await update.callback_query.answer()
+    query = update.callback_query.data
+    if 'talk' in query:
+        await send_image(update, context, query)
+        talk_promt = load_prompt(query)
+        ChatGptService.set_prompt(talk_promt)
+        response = await ChatGptService.send_message_list()
+        await send_text(update,context,response)
 
 
 class Dialog:
