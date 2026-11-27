@@ -34,17 +34,17 @@ async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await send_text(update,context,load_message('random'))
     await send_text(update,context,response)
 
-# async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
-#     text = load_message('gpt')
-#     gpt_prompt = load_prompt('gpt')
-#     chat_gpt.set_prompt(gpt_prompt)
-#     await send_image(update,context,'gpt')
-#     await send_text(update,context,text)
+async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = load_message('gpt')
+    await send_image(update, context, 'gpt')
+    await send_text(update, context, text)
+    gpt_prompt = load_prompt('gpt')
+    chat_gpt.set_prompt(gpt_prompt)
 
-# async def answer_gpt(update: Update,context:ContextTypes.DEFAULT_TYPE):
-#     await chat_gpt.add_message(update.message.text)
-#     response = await chat_gpt.send_message_list()
-#     await send_text(update,context,response)
+async def answer_gpt(update: Update,context:ContextTypes.DEFAULT_TYPE):
+    await chat_gpt.add_message(update.message.text)
+    response = await chat_gpt.send_message_list()
+    await send_text(update,context,response)
 
 async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = load_message('talk')
@@ -75,12 +75,12 @@ async def quiz(update:Update,context: ContextTypes.DEFAULT_TYPE):
 # Зареєструвати обробник команди можна так:
 app.add_handler(CommandHandler('start', start))
 app.add_handler(CommandHandler('random',random))
-# app.add_handler(CommandHandler('gpt',gpt))
+app.add_handler(CommandHandler('gpt',gpt))
 app.add_handler(CommandHandler('talk',talk))
 app.add_handler(CommandHandler('quiz',quiz))
 
 # Зареєструвати обробник колбеку можна так:
 app.add_handler(CallbackQueryHandler(button_callback_handler) )
-# app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND,answer_gpt))
+app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND,answer_gpt))
 # app.add_handler(CallbackQueryHandler(default_callback_handler))
 app.run_polling()
