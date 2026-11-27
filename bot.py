@@ -53,25 +53,42 @@ async def answer_gpt(update: Update,context:ContextTypes.DEFAULT_TYPE):
 async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = load_message('talk')
     await send_image(update, context, 'talk')
-    await send_text(update,context,text)
-
-    d = {
+    await send_text(update, context, text)
+    famous = {
         'talk_cobain': 'Курт Кобейн',
         'talk_queen': 'Єлизавета II',
         'talk_tolkien': 'Джон Толкін',
         'talk_nietzsche': 'Фрідріх Ніцше',
         'talk_hawking': 'Стівен Гокінг'}
     await send_text_buttons(update, context,
-                            buttons=d)
+                            buttons=famous)
+    if not context.user_data.get('is_talk_active'):
+        return
+
+    talk_prompt = load_prompt(query_button)
+    chat_gpt.set_prompt(talk_prompt)
+    await send_image(update, context, query_button)
+    response = await chat_gpt.send_message_list()
+    await send_text(update, context, response)
+    await show_main_menu(update, context, menu)
+    context.user_data['is_talk_active'] = False
 
 async def quiz(update:Update,context: ContextTypes.DEFAULT_TYPE):
     await send_image(update, context, 'quiz')
-    await send_text(update,context,load_message('quiz'))
-    buttons = {'quiz_prog':"Python",
+    await send_text(update, context, load_message('quiz'))
+    buttons = {'quiz_prog': "Python",
                'quiz_math': "Математика",
                'quiz_biology': "Біологія",
                "quiz_more": "Ще"}
-    await send_text_buttons(update,context,buttons)
+    await send_text_buttons(update, context, buttons)
+    if not context.user_data.get('is_quiz_active'):
+        return
+    # if "more" in query_button:
+    #     query = q
+    quiz_prompt = load_prompt('quiz')
+    question = await chat_gpt.send_question(quiz_prompt, query_button)
+    await send_text(update, context, question)
+    context.user_data['is_quiz_active'] = False
 
 
 
