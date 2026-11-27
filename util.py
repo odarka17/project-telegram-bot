@@ -5,10 +5,7 @@ from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
-from gpt import ChatGptService
-import credentials
-
-chat_gpt = ChatGptService(credentials.CHAT_GPT_TOKEN)
+query_button = None
 
 # конвертує об'єкт user в рядок
 def dialog_user_info_to_str(user_data) -> str:
@@ -134,16 +131,14 @@ async def button_callback_handler(update: Update,
                                    context: ContextTypes.DEFAULT_TYPE):
     await update.callback_query.answer()
     query = update.callback_query.data
+    global query_button
+    query_button = query
     if 'talk' in query:
-        talk_prompt = load_prompt(query)
-        chat_gpt.set_prompt(talk_prompt)
-        await send_image(update, context, query)
-        response = await chat_gpt.send_message_list()
-        await send_text(update,context,response)
+        context.user_data['is_talk_active'] = True
+
     if 'quiz' in query:
-        quiz_prompt = load_prompt('quiz')
-        question = await chat_gpt.send_question(quiz_prompt, query)
-        await send_text(update, context, question)
+        context.user_data['is_quiz_active'] = True
+
 
 
 
