@@ -35,6 +35,7 @@ async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await send_text(update,context,response)
 
 async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data['is_gpt_active'] = True
     text = load_message('gpt')
     await send_image(update, context, 'gpt')
     await send_text(update, context, text)
@@ -42,6 +43,9 @@ async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_gpt.set_prompt(gpt_prompt)
 
 async def answer_gpt(update: Update,context:ContextTypes.DEFAULT_TYPE):
+    if not context.user_data.get('is_gpt_active'):
+        return
+    context.user_data['is_gpt_active'] = False
     await chat_gpt.add_message(update.message.text)
     response = await chat_gpt.send_message_list()
     await send_text(update,context,response)
