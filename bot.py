@@ -1,16 +1,16 @@
-import telegram
+import os
 from telegram import Update
 from telegram.ext import (ApplicationBuilder, CallbackQueryHandler, ContextTypes, CommandHandler, MessageHandler,
                           filters, ConversationHandler)
-
 import credentials
 from gpt import ChatGptService
 from util import (load_message, send_text, send_image, show_main_menu,
                   default_callback_handler, load_prompt, send_text_buttons, button_handler)
 
-chat_gpt = ChatGptService(credentials.CHAT_GPT_TOKEN)
+chat_gpt = ChatGptService(os.getenv('OPENAI_API_KEY'))#(credentials.CHAT_GPT_TOKEN)
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 WAITING_FOR_BUTTON = 1
+WAITING_FOR_GPT = 2
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = load_message('main')
@@ -50,21 +50,23 @@ async def button_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif 'random_more' in button:
         await random(update, context)
 
-# async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
-#     context.user_data['is_gpt_active'] = True
-#     text = load_message('gpt')
-#     await send_image(update, context, 'gpt')
-#     await send_text(update, context, text)
-#     gpt_prompt = load_prompt('gpt')
-#     chat_gpt.set_prompt(gpt_prompt)
-#
-# async def answer_gpt(update: Update,context:ContextTypes.DEFAULT_TYPE):
-#     if not context.user_data.get('is_gpt_active'):
-#         return
-#     context.user_data['is_gpt_active'] = False
-#     await chat_gpt.add_message(update.message.text)
-#     response = await chat_gpt.send_message_list()
-#     await send_text(update,context,response)
+async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data['is_gpt_active'] = True
+    text = load_message('gpt')
+    await send_image(update, context, 'gpt')
+    await send_text(update, context, text)
+    return WAITING_FOR_GPT
+
+async def answer_gpt(update: Update,context:ContextTypes.DEFAULT_TYPE):
+
+    gpt_prompt = load_prompt('gpt')
+    chat_gpt.set_prompt(gpt_prompt)
+    await chat_gpt.add_message(update.message.text)
+    response = await chat_gpt.send_message_list()
+    await send_text(update,context,response)
+    await send_text(update, context, load_message('menu'))
+    return ConversationHandler.END
+
 
 # async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
 #     text = load_message('talk')
@@ -110,42 +112,21 @@ async def button_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
 common_handlers = [
     CommandHandler("start", start),
     CommandHandler("random", random),
-    # CommandHandler("gpt", gpt),
+    CommandHandler("gpt", gpt),
     # CommandHandler("talk", talk),
     # CommandHandler("quiz", quiz),
 
 ]
 
 conv_handler = ConversationHandler(
-    # 1. Любая из этих команд или кнопок может начать диалог
     entry_points=common_handlers,
-
-    # 2. Состояния (шаги) внутри диалога
     states={
-        # WAITING_FOR_GPT: [
-        #     MessageHandler(filters.TEXT & ~filters.COMMAND, answer_gpt)
-        # ],
-        # Сюда же позже можно добавить состояния для talk и quiz, например:
+        WAITING_FOR_GPT: [MessageHandler(filters.TEXT & ~filters.COMMAND, answer_gpt)],
         # WAITING_FOR_TALK: [MessageHandler(filters.TEXT & ~filters.COMMAND, answer_talk)],
-        WAITING_FOR_BUTTON:[CallbackQueryHandler(button_answer,pattern="^random_")]#"^random_"
-    },
-
-    # 3. Если пользователь ввёл другую команду или нажал кнопку во время ожидания ответа GPT —
-    # бот корректно переключится на новый режим
+        WAITING_FOR_BUTTON:[CallbackQueryHandler(button_answer,pattern="^random_")]
+            },
     fallbacks=common_handlers,
 )
-
 app.add_handler(conv_handler)
 
-# # Зареєструвати обробник команди можна так:
-# app.add_handler(CommandHandler('start', start))
-# app.add_handler(CommandHandler('random',random))
-# app.add_handler(CommandHandler('gpt',gpt))
-# app.add_handler(CommandHandler('talk',talk))
-# app.add_handler(CommandHandler('quiz',quiz))
-#
-# # Зареєструвати обробник колбеку можна так:
-# app.add_handler(CallbackQueryHandler(button_callback_handler) )
-# app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND,answer_gpt))
-# # app.add_handler(CallbackQueryHandler(default_callback_handler))
 app.run_polling()
