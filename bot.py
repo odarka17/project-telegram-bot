@@ -10,7 +10,7 @@ from util import (load_message, send_text, send_image, show_main_menu,
 chat_gpt = ChatGptService(os.getenv('OPENAI_API_KEY'))#(credentials.CHAT_GPT_TOKEN)
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 WAITING_FOR_BUTTON = 1
-WAITING_FOR_GPT = 2
+WAITING_ACTION = 2
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = load_message('main')
@@ -42,55 +42,57 @@ async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def button_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    button = await button_handler(update, context)
+    button = await button_handler(update,context)
     if 'random_quite' in button:
-        await send_text(update, context, load_message('menu'))
-        # await start(update,context)
-        return ConversationHandler.END
+            await send_text(update, context, load_message('menu'))
+            return ConversationHandler.END
     elif 'random_more' in button:
-        await random(update, context)
+            await random(update,context)
+
+    elif 'talk_' in button:
+        global gpt_prompt
+        gpt_prompt = load_prompt(button)
+        chat_gpt.set_prompt(gpt_prompt)
+        await send_image(update, context, button)
+        response = await chat_gpt.send_message_list()
+        await send_text(update, context, response)
+        return WAITING_ACTION
+
 
 async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    context.user_data['is_gpt_active'] = True
     text = load_message('gpt')
     await send_image(update, context, 'gpt')
     await send_text(update, context, text)
-    return WAITING_FOR_GPT
+    global gpt_prompt
+    gpt_prompt = load_prompt('gpt')
+    return WAITING_ACTION
 
 async def answer_gpt(update: Update,context:ContextTypes.DEFAULT_TYPE):
-
-    gpt_prompt = load_prompt('gpt')
     chat_gpt.set_prompt(gpt_prompt)
     await chat_gpt.add_message(update.message.text)
     response = await chat_gpt.send_message_list()
     await send_text(update,context,response)
-    await send_text(update, context, load_message('menu'))
-    return ConversationHandler.END
+    button = {'random_quite': "Закінчити",
+               }
+    await send_text_buttons(update, context, button)
+    # await send_text(update, context, load_message('menu'))
+    return WAITING_ACTION
 
+async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = load_message('talk')
+    await send_image(update, context, 'talk')
+    await send_text(update,context,text)
+    famous = {
+        'talk_cobain': 'Курт Кобейн',
+        'talk_queen': 'Єлизавета II',
+        'talk_tolkien': 'Джон Толкін',
+        'talk_nietzsche': 'Фрідріх Ніцше',
+        'talk_hawking': 'Стівен Гокінг'}
+    await send_text_buttons(update, context,
+                            buttons=famous)
 
-# async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
-#     text = load_message('talk')
-#     await send_image(update, context, 'talk')
-#     await send_text(update, context, text)
-#     famous = {
-#         'talk_cobain': 'Курт Кобейн',
-#         'talk_queen': 'Єлизавета II',
-#         'talk_tolkien': 'Джон Толкін',
-#         'talk_nietzsche': 'Фрідріх Ніцше',
-#         'talk_hawking': 'Стівен Гокінг'}
-#     await send_text_buttons(update, context,
-#                             buttons=famous)
-#     if not context.user_data.get('is_talk_active'):
-#         return
-#
-#     talk_prompt = load_prompt(query_button)
-#     chat_gpt.set_prompt(talk_prompt)
-#     await send_image(update, context, query_button)
-#     response = await chat_gpt.send_message_list()
-#     await send_text(update, context, response)
-#     await show_main_menu(update, context, menu)
-#     context.user_data['is_talk_active'] = False
-#
+    return WAITING_FOR_BUTTON
+
 # async def quiz(update:Update,context: ContextTypes.DEFAULT_TYPE):
 #     await send_image(update, context, 'quiz')
 #     await send_text(update, context, load_message('quiz'))
@@ -113,7 +115,7 @@ common_handlers = [
     CommandHandler("start", start),
     CommandHandler("random", random),
     CommandHandler("gpt", gpt),
-    # CommandHandler("talk", talk),
+    CommandHandler("talk", talk),
     # CommandHandler("quiz", quiz),
 
 ]
@@ -121,9 +123,10 @@ common_handlers = [
 conv_handler = ConversationHandler(
     entry_points=common_handlers,
     states={
-        WAITING_FOR_GPT: [MessageHandler(filters.TEXT & ~filters.COMMAND, answer_gpt)],
-        # WAITING_FOR_TALK: [MessageHandler(filters.TEXT & ~filters.COMMAND, answer_talk)],
-        WAITING_FOR_BUTTON:[CallbackQueryHandler(button_answer,pattern="^random_")]
+        WAITING_ACTION: [CallbackQueryHandler(button_answer, pattern="^random_"),
+                         MessageHandler(filters.TEXT & ~filters.COMMAND, answer_gpt)],
+        WAITING_FOR_BUTTON: [CallbackQueryHandler(button_answer, pattern="^random_"),
+                             CallbackQueryHandler(button_answer, pattern="^talk_")]
             },
     fallbacks=common_handlers,
 )
