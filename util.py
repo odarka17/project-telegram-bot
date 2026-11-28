@@ -127,17 +127,12 @@ async def default_callback_handler(update: Update,
     query = update.callback_query.data
     await send_html(update, context, f'You have pressed button with {query} callback')
 
-async def button_callback_handler(update: Update,
+async def button_handler(update: Update,
                                    context: ContextTypes.DEFAULT_TYPE):
-    await update.callback_query.answer()
-    query = update.callback_query.data
-    global query_button
-    query_button = query
-    if 'talk' in query:
-        context.user_data['is_talk_active'] = True
-
-    if 'quiz' in query:
-        context.user_data['is_quiz_active'] = True
+    query = update.callback_query
+    await query.answer()
+    context.user_data['last_button'] = query.data
+    return query.data
 
 
 
