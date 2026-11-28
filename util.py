@@ -5,8 +5,6 @@ from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
-query_button = None
-
 # конвертує об'єкт user в рядок
 def dialog_user_info_to_str(user_data) -> str:
     mapper = {'language_from': 'Мова оригіналу', 'language_to': 'Мова перекладу',
@@ -20,7 +18,7 @@ async def send_text(update: Update, context: ContextTypes.DEFAULT_TYPE,
     if text.count('_') % 2 != 0:
         message = f"Рядок '{text}' є невалідним з точки зору markdown. Скористайтеся методом send_html()"
         print(message)
-        return await update.message.reply_text(message)
+        return await update.effective_message.reply_text(message)
 
     text = text.encode('utf16', errors='surrogatepass').decode('utf16')
 
