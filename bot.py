@@ -9,8 +9,8 @@ from util import (load_message, send_text, send_image, show_main_menu,
 
 chat_gpt = ChatGptService(os.getenv('OPENAI_API_KEY'))#(credentials.CHAT_GPT_TOKEN)
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
-WAITING_FOR_BUTTON = 1
-WAITING_ACTION = 2
+
+WAITING_ACTION = 1
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = load_message('main')
@@ -38,24 +38,32 @@ async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
                'random_more': "Ще факт",
                }
     await send_text_buttons(update, context, buttons)
-    return WAITING_FOR_BUTTON
+    return WAITING_ACTION
 
 
 async def button_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    button = await button_handler(update,context)
-    if 'random_quite' in button:
-            await send_text(update, context, load_message('menu'))
-            return ConversationHandler.END
-    elif 'random_more' in button:
-            await random(update,context)
+    button = await button_handler(update, context)
+    global gpt_prompt
+    if 'quit' in button:
+        await send_text(update, context, load_message('menu'))
+        return ConversationHandler.END
+    elif 'random_' in button:
+        await random(update, context)
 
     elif 'talk_' in button:
-        global gpt_prompt
         gpt_prompt = load_prompt(button)
+        print(gpt_prompt)
         chat_gpt.set_prompt(gpt_prompt)
         await send_image(update, context, button)
         response = await chat_gpt.send_message_list()
         await send_text(update, context, response)
+        return WAITING_ACTION
+
+    elif 'quiz_' in button:
+        quiz_prompt = load_prompt('quiz')
+        # chat_gpt.set_prompt(quiz_prompt)
+        question = await chat_gpt.send_question(quiz_prompt, button)
+        await send_text(update, context, question)
         return WAITING_ACTION
 
 
@@ -76,7 +84,6 @@ async def answer_gpt(update: Update,context:ContextTypes.DEFAULT_TYPE):
     button = {'random_quite': "Закінчити",
                }
     await send_text_buttons(update, context, button)
-    # await send_text(update, context, load_message('menu'))
     return WAITING_ACTION
 
 async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -92,45 +99,37 @@ async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await send_text_buttons(update, context,
                             buttons=famous)
 
-    return WAITING_FOR_BUTTON
+    return WAITING_ACTION
 
-# async def quiz(update:Update,context: ContextTypes.DEFAULT_TYPE):
-#     await send_image(update, context, 'quiz')
-#     await send_text(update, context, load_message('quiz'))
-#     buttons = {'quiz_prog': "Python",
-#                'quiz_math': "Математика",
-#                'quiz_biology': "Біологія",
-#                "quiz_more": "Ще"}
-#     await send_text_buttons(update, context, buttons)
-#     if not context.user_data.get('is_quiz_active'):
-#         return
-#     # if "more" in query_button:
-#     #     query = q
-#     quiz_prompt = load_prompt('quiz')
-#     question = await chat_gpt.send_question(quiz_prompt, query_button)
-#     await send_text(update, context, question)
-#     context.user_data['is_quiz_active'] = False
-
+async def quiz(update:Update,context: ContextTypes.DEFAULT_TYPE):
+    await send_image(update, context, 'quiz')
+    await send_text(update,context,load_message('quiz'))
+    buttons = {'quiz_prog':"Python",
+               'quiz_math': "Математика",
+               'quiz_biology': "Біологія",
+               "quiz_more": "Ще"}
+    await send_text_buttons(update,context,buttons)
+    return WAITING_ACTION
 
 common_handlers = [
     CommandHandler("start", start),
     CommandHandler("random", random),
     CommandHandler("gpt", gpt),
     CommandHandler("talk", talk),
-    # CommandHandler("quiz", quiz),
-
-]
+    CommandHandler("quiz", quiz),
+                    ]
 
 conv_handler = ConversationHandler(
     entry_points=common_handlers,
     states={
-        WAITING_ACTION: [CallbackQueryHandler(button_answer, pattern="^random_"),
-                         MessageHandler(filters.TEXT & ~filters.COMMAND, answer_gpt)],
-        WAITING_FOR_BUTTON: [CallbackQueryHandler(button_answer, pattern="^random_"),
-                             CallbackQueryHandler(button_answer, pattern="^talk_")]
+        WAITING_ACTION: [CallbackQueryHandler(button_answer,pattern="^quit$"),
+                         CallbackQueryHandler(button_answer,pattern="^random_"),
+                         CallbackQueryHandler(button_answer,pattern="^talk_"),
+                         CallbackQueryHandler(button_answer,pattern="^quiz_"),
+                         MessageHandler(filters.TEXT & ~filters.COMMAND, answer_gpt)]
+
             },
     fallbacks=common_handlers,
 )
 app.add_handler(conv_handler)
-
 app.run_polling()
