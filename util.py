@@ -132,6 +132,11 @@ async def button_handler(update: Update,
     context.user_data['last_button'] = query.data
     return query.data
 
+async def user_answer_handler(update: Update,
+                                   context: ContextTypes.DEFAULT_TYPE):
+    user_text = update.message.text
+    return user_text
+
 
 
 
