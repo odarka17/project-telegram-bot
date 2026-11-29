@@ -5,7 +5,7 @@ from telegram.ext import (ApplicationBuilder, CallbackQueryHandler, ContextTypes
 import credentials
 from gpt import ChatGptService
 from util import (load_message, send_text, send_image, show_main_menu,
-                  default_callback_handler, load_prompt, send_text_buttons, button_handler)
+                  user_answer_handler, load_prompt, send_text_buttons, button_handler)
 
 chat_gpt = ChatGptService(os.getenv('OPENAI_API_KEY'))#(credentials.CHAT_GPT_TOKEN)
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
@@ -69,7 +69,8 @@ async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def answer_gpt(update: Update,context:ContextTypes.DEFAULT_TYPE):
     chat_gpt.set_prompt(gpt_prompt)
-    await chat_gpt.add_message(update.message.text)
+    user_message = await user_answer_handler(update, context)
+    await chat_gpt.add_message(user_message)
     response = await chat_gpt.send_message_list()
     await send_text(update,context,response)
     button = {'random_quite': "Закінчити",
