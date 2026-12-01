@@ -1,9 +1,11 @@
-from openai.types.beta import agent_wait_for_subagents_call_item
+
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, \
     BotCommand, MenuButtonCommands, BotCommandScopeChat, MenuButtonDefault
 from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
+
+
 
 # конвертує об'єкт user в рядок
 def dialog_user_info_to_str(user_data) -> str:
@@ -15,6 +17,7 @@ def dialog_user_info_to_str(user_data) -> str:
 # надсилає в чат текстове повідомлення
 async def send_text(update: Update, context: ContextTypes.DEFAULT_TYPE,
                     text: str) -> Message:
+    await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
     if text.count('_') % 2 != 0:
         message = f"Рядок '{text}' є невалідним з точки зору markdown. Скористайтеся методом send_html()"
         print(message)
@@ -38,24 +41,12 @@ async def send_html(update: Update, context: ContextTypes.DEFAULT_TYPE,
 
 
 # надсилає в чат текстове повідомлення, та додає до нього кнопки
-# async def send_text_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE,
-#                             buttons: dict,text: str) -> Message:
-#     keyboard = []
-#     for key, value in buttons.items():
-#         button = InlineKeyboardButton(str(value), callback_data=str(key))
-#         keyboard.append([button])
-#     reply_markup = InlineKeyboardMarkup(keyboard)
-#
-#     text = text.encode('utf16', errors='surrogatepass').decode('utf16')
-#     return await context.bot.send_message(
-#         update.effective_message.chat_id,
-#         text=text, reply_markup=reply_markup,
-#         message_thread_id=update.effective_message.message_thread_id)
 
 ##########  my button
 async def send_text_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE,
                             buttons: dict, text: str | None = None) -> Message | bool:
     chat_id = update.effective_chat.id
+    thread_id = update.effective_message.message_thread_id if update.effective_message else None
     last_msg_id = context.user_data.get('last_bot_msg_id')
 
     keyboard = []
@@ -71,12 +62,13 @@ async def send_text_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE,
         message_id=last_msg_id,
         reply_markup=reply_markup
     )
-    else:
-        text = text.encode('utf16', errors='surrogatepass').decode('utf16')
-        return await context.bot.send_message(
-            update.effective_message.chat_id,
-            text=text, reply_markup=reply_markup,
-            message_thread_id=update.effective_message.message_thread_id)
+
+
+    text = text.encode('utf16', errors='surrogatepass').decode('utf16')
+    return await context.bot.send_message(
+        update.effective_message.chat_id,
+        text=text, reply_markup=reply_markup,
+        message_thread_id=update.effective_message.message_thread_id)
 
 
 # надсилає в чат фото
@@ -98,11 +90,11 @@ async def show_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE,
 
 
 # видаляємо команди для конкретного чату
-async def hide_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await context.bot.delete_my_commands(
-        scope=BotCommandScopeChat(chat_id=update.effective_chat.id))
-    await context.bot.set_chat_menu_button(menu_button=MenuButtonDefault(),
-                                           chat_id=update.effective_chat.id)
+# async def hide_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+#     await context.bot.delete_my_commands(
+#         scope=BotCommandScopeChat(chat_id=update.effective_chat.id))
+#     await context.bot.set_chat_menu_button(menu_button=MenuButtonDefault(),
+#                                            chat_id=update.effective_chat.id)
 
 
 # завантажує повідомлення з папки /resources/messages/
@@ -113,17 +105,20 @@ def load_message(name):
 
 
 # завантажує промпт з папки /resources/prompts/
-def load_prompt(name):
+def load_prompt(name,context:ContextTypes.DEFAULT_TYPE|None = None):
     with open("resources/prompts/" + name + ".txt", "r",
               encoding="utf8") as file:
-        return file.read()
+        file_read = file.read()
+        if context is not None:
+            context.user_data["prompt"] = file_read
+        return file_read
 
 
-async def default_callback_handler(update: Update,
-                                   context: ContextTypes.DEFAULT_TYPE):
-    await update.callback_query.answer()
-    query = update.callback_query.data
-    await send_html(update, context, f'You have pressed button with {query} callback')
+# async def default_callback_handler(update: Update,
+#                                    context: ContextTypes.DEFAULT_TYPE):
+#     await update.callback_query.answer()
+#     query = update.callback_query.data
+#     await send_html(update, context, f'You have pressed button with {query} callback')
 
 async def button_handler(update: Update,
                                    context: ContextTypes.DEFAULT_TYPE):
@@ -134,8 +129,16 @@ async def button_handler(update: Update,
 
 async def user_answer_handler(update: Update,
                                    context: ContextTypes.DEFAULT_TYPE):
-    user_text = update.message.text
-    return user_text
+    message = update.effective_message
+    if message.text:
+        # print('text')
+        return message.text
+    if message.voice:
+        # print("voice")
+        return message.voice
+    return None
+
+
 
 
 
