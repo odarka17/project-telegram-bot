@@ -5,6 +5,17 @@ from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
+import edge_tts
+from faster_whisper import WhisperModel
+import av
+
+_orig_av_open = av.open
+def _patched_av_open(*args, **kwargs):
+    kwargs.pop("metadata_errors", None)
+    return _orig_av_open(*args, **kwargs)
+av.open = _patched_av_open
+
+model = WhisperModel("small", device="cpu", compute_type="int8")
 
 
 # конвертує об'єкт user в рядок
@@ -44,7 +55,7 @@ async def send_html(update: Update, context: ContextTypes.DEFAULT_TYPE,
 
 ##########  my button
 async def send_text_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE,
-                            buttons: dict, text: str | None = None) -> Message | bool:
+                            buttons: dict, text: io.BytesIO|str | None = None) -> Message | bool:
     chat_id = update.effective_chat.id
     thread_id = update.effective_message.message_thread_id if update.effective_message else None
     last_msg_id = context.user_data.get('last_bot_msg_id')
@@ -62,7 +73,18 @@ async def send_text_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE,
         message_id=last_msg_id,
         reply_markup=reply_markup
     )
-
+    if isinstance(text, io.BytesIO):
+        try:
+            sent_msg = await context.bot.send_voice(
+                chat_id=chat_id,
+                voice=text,
+                reply_markup=reply_markup,
+                message_thread_id=thread_id,
+            )
+            context.user_data["last_bot_msg_id"] = sent_msg.message_id
+            return sent_msg
+        finally:
+            text.close()
 
     text = text.encode('utf16', errors='surrogatepass').decode('utf16')
     return await context.bot.send_message(
