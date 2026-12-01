@@ -1,9 +1,10 @@
-
+import asyncio
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, \
-    BotCommand, MenuButtonCommands, BotCommandScopeChat, MenuButtonDefault
+    BotCommand, MenuButtonCommands, BotCommandScopeChat,Voice, MenuButtonDefault
 from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
+import io
 
 import edge_tts
 from faster_whisper import WhisperModel
@@ -159,6 +160,57 @@ async def user_answer_handler(update: Update,
         # print("voice")
         return message.voice
     return None
+
+def recognize_speech(file_bytes:io.BytesIO) -> str:
+    segments, _ = model.transcribe(file_bytes, beam_size=5,language="uk",vad_filter=True)
+    return "".join(segment.text for segment in segments).strip()
+
+async def voice_to_text(update: Update,context: ContextTypes.DEFAULT_TYPE,voice_message:Voice):
+    voice_file = await context.bot.get_file(voice_message.file_id)
+    # await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
+    # with tempfile.NamedTemporaryFile(delete=False,suffix=".ogg") as temp_file:
+    #     temp_path = temp_file.name
+
+    audio_bytes = await voice_file.download_as_bytearray()
+    audio_stream = io.BytesIO(audio_bytes)
+
+    try:
+        # await voice_file.download_to_drive(temp_path)
+        # text = await asyncio.to_thread(recognize_speech,temp_path)
+        text = await asyncio.to_thread(recognize_speech,audio_stream)
+
+        if text:
+            # await update.effective_message.reply_text(text)
+            return text
+        else:
+            # await update.effective_message.reply_text("Не удалось разобрать слова.")
+            return "Не удалось разобрать слова."
+    except Exception as e:
+        # await update.effective_message.reply_text(f"Произошла ошибка: {e}")
+        return f"Произошла ошибка: {e}"
+
+    finally:
+        audio_stream.close()
+        # if os.path.exists(temp_path):
+        #     os.remove(temp_path)
+
+async def text_to_voice(update: Update,context: ContextTypes.DEFAULT_TYPE,voice_message:str):
+    await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="record_voice")
+    communicate = edge_tts.Communicate(voice_message, voice="uk-UA-PolinaNeural")
+
+    voice_stream = io.BytesIO()
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            voice_stream.write(chunk["data"])
+
+    voice_stream.seek(0)  # Перематываем поток в начало перед отправкой
+    voice_stream.name = "voice.ogg"
+
+    try:
+        await update.effective_message.reply_voice(voice=voice_stream)#,caption=voice_message[:1024])-текстовое описание голосового
+        return voice_stream
+    finally:
+        voice_stream.close()
 
 
 
