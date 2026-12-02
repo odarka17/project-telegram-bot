@@ -1,4 +1,6 @@
 import os
+
+import openai
 from telegram import Update
 from telegram.ext import (ApplicationBuilder, CallbackQueryHandler, ContextTypes, CommandHandler, MessageHandler,
                           filters, ConversationHandler)
@@ -13,10 +15,9 @@ app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 WAITING_ACTION = 1
 WAITING_ANSWER = 2
 
-result = 0
-count_questions = 0
-last_button = None
-gpt_prompt = None
+# result = 0
+# count_questions = 0
+
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = load_message('main')
@@ -28,70 +29,67 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         'gpt': 'Задати питання чату GPT 🤖',
         'talk': 'Поговорити з відомою особистістю 👤',
         'quiz': 'Взяти участь у квізі ❓'
-        # Додати команду в меню можна так:
-        # 'command': 'button text'
 
     })
 
 async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    prompt_text = load_prompt('random')
+    prompt_text = load_prompt('random',context)
+    # print(prompt_text)
     await send_image(update, context, 'random')
     await send_text(update, context, load_message('random'))
     chat_gpt.set_prompt(prompt_text)
-    response = await chat_gpt.send_message_list()
-    await send_text(update, context, response)
+    try:
+        response = await chat_gpt.send_message_list()
+        await send_text(update, context, response)
+    except openai.RateLimitError as e:
+        await send_text(update,context,'Не можу знайти,спробуй ще')
     buttons = {'random_quite': "Закінчити",
-               'random_more': "Ще факт",
+               'random_more': "Хочу ще факт",
                }
     await send_text_buttons(update, context, buttons)
     return WAITING_ACTION
 
 
 async def button_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    global gpt_prompt
-    global last_button
-    global count_questions
-    button = await button_handler(update, context)
-    global gpt_prompt
+    button = await button_handler(update,context)
     if 'quit' in button:
-        await send_text(update, context, load_message('menu'))
-        return ConversationHandler.END
+            await send_text(update, context, load_message('menu'))
+            return ConversationHandler.END
     elif 'random_' in button:
-        await random(update, context)
+            await random(update,context)
 
     elif 'talk_' in button:
-        gpt_prompt = load_prompt(button)
+        gpt_prompt = load_prompt(button,context)
         chat_gpt.set_prompt(gpt_prompt)
         await send_image(update, context, button)
         response = await chat_gpt.send_message_list()
         await send_text(update, context, response)
+        button_quit = {'quit': "Закінчити",
+                  }
+        await send_text_buttons(update, context, button_quit)
         return WAITING_ACTION
 
     elif 'quiz_' in button:
-        quiz_prompt = load_prompt('quiz')
-        if 'more' not in button:
-            count_questions += 1
-            last_button = button
-            question = await chat_gpt.send_question(quiz_prompt, button)
-        else:
-            count_questions += 1
-            question = await chat_gpt.send_question(quiz_prompt, last_button)
-        await send_text(update, context, question)
-        gpt_prompt = question
+        print(button)
+        context.user_data["count_questions"] +=1
+        await chat_gpt.add_message(button)
+        resp = await chat_gpt.send_message_list()
+        await send_text(update,context,resp)
         return WAITING_ANSWER
+
     elif 'other' in button:
-        await quiz(update,context)
+        print(button)
+        return await quiz(update,context)
 
 async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = load_message('gpt')
     await send_image(update, context, 'gpt')
     await send_text(update, context, text)
-    global gpt_prompt
-    gpt_prompt = load_prompt('gpt')
+    gpt_prompt = load_prompt('gpt',context)
+    chat_gpt.set_prompt(gpt_prompt)
     return WAITING_ACTION
 
 async def answer_gpt(update: Update,context:ContextTypes.DEFAULT_TYPE):
-    chat_gpt.set_prompt(gpt_prompt)
     user_message = await user_answer_handler(update, context)
     await chat_gpt.add_message(user_message)
     response = await chat_gpt.send_message_list()
@@ -117,10 +115,10 @@ async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
     return WAITING_ACTION
 
 async def quiz(update:Update,context: ContextTypes.DEFAULT_TYPE):
-    global count_questions
-    global result
-    count_questions = 0
-    result = 0
+    quiz_prompt = load_prompt('quiz')
+    chat_gpt.set_prompt(quiz_prompt)
+    context.user_data['count_questions'] = 0
+    context.user_data['result'] = 0
     await send_image(update, context, 'quiz')
     await send_text(update,context,load_message('quiz'))
     buttons = {'quiz_prog':"Python",
@@ -131,20 +129,19 @@ async def quiz(update:Update,context: ContextTypes.DEFAULT_TYPE):
     return WAITING_ACTION
 
 async def answer_quiz(update:Update,context:ContextTypes.DEFAULT_TYPE):
-    global result
-    chat_gpt.set_prompt(f'''Якщо відповідь на питання: {gpt_prompt}
-                        правильна або дуже схожа на правильну , 
-                        напиши "Правильно!"
-                        Якщо відповідь неправильна - відповідай в наступному
-                         форматі:
-                        "Неправильно!" Правильна відповідь - answer", 
-                        де answer - правильна відповідь. ''' )
     user_message = await user_answer_handler(update, context)
-    await chat_gpt.add_message(user_message)
+    prompt_check = (
+        f"Моя відповідь на твоє останнє питання: '{user_message}'. "
+        f"Оціни її строго: якщо вірно — почни зі слова 'Правильно!', "
+        f"якщо ні — почни зі слів 'Неправильно! Правильна відповідь — ...'. "
+        f"Не задавай нове питання зараз!"
+    )
+    await chat_gpt.add_message(prompt_check)
     response = await chat_gpt.send_message_list()
     if 'Правильно!' in response:
-        result += 1
-    await send_text(update, context, f'{response} \n Ваш результат:{result}/{count_questions} ')
+        context.user_data['result'] += 1
+    await send_text(update, context, f'{response} \nВаш результат:{context.user_data.get("result")}/{context.user_data.get("count_questions")} ')
+    # print(response)
     button = {'quit': "Закінчити",
               'quiz_more': 'Ще питання',
               'other': 'Обрати іншу тему'
