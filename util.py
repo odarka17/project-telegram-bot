@@ -1,4 +1,7 @@
 import asyncio
+import base64
+from io import BytesIO
+
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, \
     BotCommand, MenuButtonCommands, BotCommandScopeChat,Voice, MenuButtonDefault
 from telegram import Update
@@ -88,10 +91,12 @@ async def send_text_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE,
             text.close()
 
     text = text.encode('utf16', errors='surrogatepass').decode('utf16')
-    return await context.bot.send_message(
+    sent_msg =  await context.bot.send_message(
         update.effective_message.chat_id,
         text=text, reply_markup=reply_markup,
         message_thread_id=update.effective_message.message_thread_id)
+    context.user_data["last_bot_msg_id"] = sent_msg.message_id
+    return sent_msg
 
 
 # надсилає в чат фото
@@ -135,6 +140,7 @@ async def button_handler(update: Update,
     context.user_data['last_button'] = query.data
     return query.data
 
+
 async def user_answer_handler(update: Update,
                                    context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
@@ -142,6 +148,15 @@ async def user_answer_handler(update: Update,
         return message.text
     if message.voice:
         return message.voice
+    if message.photo:
+        photo = message.photo[-1]
+        tg_file = await photo.get_file()
+        # 2. Скачиваем в память (байты), не засоряя диск
+        buf = BytesIO()
+        await tg_file.download_to_memory(buf)
+        base64_image = base64.b64encode(buf.getvalue()).decode("utf-8")
+        # print(type(base64_image))
+        return base64_image
 
 
 def recognize_speech(file_bytes:io.BytesIO) -> str:
@@ -178,7 +193,7 @@ async def text_to_voice(update: Update,context: ContextTypes.DEFAULT_TYPE,voice_
             voice_stream.write(chunk["data"])
 
     voice_stream.seek(0)  # Перематываем поток в начало перед отправкой
-    voice_stream.name = "voice.ogg"
+    voice_stream.name = "voice.mp3"
 
     try:
         await update.effective_message.reply_voice(voice=voice_stream)#,caption=voice_message[:1024])-текстовое описание голосового
