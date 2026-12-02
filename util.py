@@ -111,15 +111,6 @@ async def show_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE,
     await context.bot.set_chat_menu_button(menu_button=MenuButtonCommands(),
                                            chat_id=update.effective_chat.id)
 
-
-# видаляємо команди для конкретного чату
-# async def hide_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
-#     await context.bot.delete_my_commands(
-#         scope=BotCommandScopeChat(chat_id=update.effective_chat.id))
-#     await context.bot.set_chat_menu_button(menu_button=MenuButtonDefault(),
-#                                            chat_id=update.effective_chat.id)
-
-
 # завантажує повідомлення з папки /resources/messages/
 def load_message(name):
     with open("resources/messages/" + name + ".txt", "r",
@@ -128,25 +119,19 @@ def load_message(name):
 
 
 # завантажує промпт з папки /resources/prompts/
-def load_prompt(name,context:ContextTypes.DEFAULT_TYPE|None = None):
+def load_prompt(name):
     with open("resources/prompts/" + name + ".txt", "r",
               encoding="utf8") as file:
         file_read = file.read()
-        if context is not None:
-            context.user_data["prompt"] = file_read
+        # if context is not None:
+        #     context.user_data["prompt"] = file_read
         return file_read
-
-
-# async def default_callback_handler(update: Update,
-#                                    context: ContextTypes.DEFAULT_TYPE):
-#     await update.callback_query.answer()
-#     query = update.callback_query.data
-#     await send_html(update, context, f'You have pressed button with {query} callback')
 
 async def button_handler(update: Update,
                                    context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
+
     context.user_data['last_button'] = query.data
     return query.data
 
@@ -154,12 +139,10 @@ async def user_answer_handler(update: Update,
                                    context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     if message.text:
-        # print('text')
         return message.text
     if message.voice:
-        # print("voice")
         return message.voice
-    return None
+
 
 def recognize_speech(file_bytes:io.BytesIO) -> str:
     segments, _ = model.transcribe(file_bytes, beam_size=5,language="uk",vad_filter=True)
@@ -167,32 +150,23 @@ def recognize_speech(file_bytes:io.BytesIO) -> str:
 
 async def voice_to_text(update: Update,context: ContextTypes.DEFAULT_TYPE,voice_message:Voice):
     voice_file = await context.bot.get_file(voice_message.file_id)
-    # await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
-    # with tempfile.NamedTemporaryFile(delete=False,suffix=".ogg") as temp_file:
-    #     temp_path = temp_file.name
-
     audio_bytes = await voice_file.download_as_bytearray()
     audio_stream = io.BytesIO(audio_bytes)
 
     try:
-        # await voice_file.download_to_drive(temp_path)
-        # text = await asyncio.to_thread(recognize_speech,temp_path)
         text = await asyncio.to_thread(recognize_speech,audio_stream)
-
         if text:
-            # await update.effective_message.reply_text(text)
             return text
         else:
-            # await update.effective_message.reply_text("Не удалось разобрать слова.")
-            return "Не удалось разобрать слова."
+            await update.effective_message.reply_text("Не удалось разобрать слова.")
+            return None
     except Exception as e:
-        # await update.effective_message.reply_text(f"Произошла ошибка: {e}")
-        return f"Произошла ошибка: {e}"
+        print(f"Ошибка распознавания голоса: {e}")  # Ошибку лучше писать в консоль, а не пользователю
+        await update.effective_message.reply_text("Произошла ошибка при обработке голосового сообщения.")
+        return None
 
     finally:
         audio_stream.close()
-        # if os.path.exists(temp_path):
-        #     os.remove(temp_path)
 
 async def text_to_voice(update: Update,context: ContextTypes.DEFAULT_TYPE,voice_message:str):
     await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="record_voice")
