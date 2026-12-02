@@ -128,8 +128,6 @@ def load_prompt(name):
     with open("resources/prompts/" + name + ".txt", "r",
               encoding="utf8") as file:
         file_read = file.read()
-        # if context is not None:
-        #     context.user_data["prompt"] = file_read
         return file_read
 
 async def button_handler(update: Update,
