@@ -1,6 +1,7 @@
 import os
 
 import openai
+from openai.types.beta import agent_wait_for_subagents_call_item
 from telegram import Update, Voice
 from telegram.ext import (ApplicationBuilder, CallbackQueryHandler, ContextTypes, CommandHandler, MessageHandler,
                           filters, ConversationHandler)
@@ -9,7 +10,7 @@ from gpt import ChatGptService
 from util import (load_message, send_text, send_image, show_main_menu, voice_to_text,text_to_voice,
                   user_answer_handler, load_prompt, send_text_buttons, button_handler)
 
-chat_gpt = ChatGptService(os.getenv('OPENAI_API_KEY'))#(credentials.CHAT_GPT_TOKEN)
+chat_gpt = ChatGptService(os.getenv('OPENAI_API_KEY'))
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 
 WAITING_ACTION = 1
@@ -26,13 +27,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         'gpt': 'Задати питання чату GPT 🤖',
         'talk': 'Поговорити з відомою особистістю 👤',
         'quiz': 'Взяти участь у квізі ❓',
-        'voicegpt': 'Голосовой GPT 🗣️'
+        'voicegpt': 'Голосовой GPT 🗣️',
+        'imagerecognized': 'Розпізнавання зображень 🔍'
 
         })
 
 async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    prompt_text = load_prompt('random',context)
-    # print(prompt_text)
+    prompt_text = load_prompt('random')
     await send_image(update, context, 'random')
     await send_text(update, context, load_message('random'))
     chat_gpt.set_prompt(prompt_text)
@@ -57,7 +58,7 @@ async def button_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await random(update,context)
 
     elif 'talk_' in button:
-        gpt_prompt = load_prompt(button,context)
+        gpt_prompt = load_prompt(button)
         chat_gpt.set_prompt(gpt_prompt)
         await send_image(update, context, button)
         response = await chat_gpt.send_message_list()
@@ -68,7 +69,6 @@ async def button_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return WAITING_ACTION
 
     elif 'quiz_' in button:
-        print(button)
         context.user_data["count_questions"] +=1
         await chat_gpt.add_message(button)
         resp = await chat_gpt.send_message_list()
@@ -76,14 +76,17 @@ async def button_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return WAITING_ANSWER
 
     elif 'other' in button:
-        print(button)
         return await quiz(update,context)
+
+    elif 'recognize' in button:
+        # await send_text(update,context,'Додай зображення: ')
+        return await image_recognized(update,context)
 
 async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = load_message('gpt')
     await send_image(update, context, 'gpt')
     await send_text(update, context, text)
-    gpt_prompt = load_prompt('gpt',context)
+    gpt_prompt = load_prompt('gpt')
     chat_gpt.set_prompt(gpt_prompt)
     return WAITING_ACTION
 
@@ -139,7 +142,6 @@ async def answer_quiz(update:Update,context:ContextTypes.DEFAULT_TYPE):
     if 'Правильно!' in response:
         context.user_data['result'] += 1
     await send_text(update, context, f'{response} \nВаш результат:{context.user_data.get("result")}/{context.user_data.get("count_questions")} ')
-    # print(response)
     button = {'quit': "Закінчити",
               'quiz_more': 'Ще питання',
               'other': 'Обрати іншу тему'
@@ -148,6 +150,7 @@ async def answer_quiz(update:Update,context:ContextTypes.DEFAULT_TYPE):
     return WAITING_ACTION
 
 async def voice_gpt(update:Update,context:ContextTypes.DEFAULT_TYPE):
+    await send_image(update,context,'voice')
     await send_text(update,context,"Що б ви хотіли дізнатись? ")
     chat_gpt.set_prompt(load_prompt('voice'))
     return WAITING_ACTION
@@ -166,32 +169,49 @@ async def voice_answer(update:Update,context:ContextTypes.DEFAULT_TYPE):
     else:
         voice_response = 'Це не голосове, оберіть іншу команду'
         await send_text_buttons(update, context, button, voice_response)
+    return WAITING_ACTION
 
+async def image_recognized(update:Update,context:ContextTypes.DEFAULT_TYPE):
+    await send_image(update,context,'recognize')
+    await send_text(update, context,'Додай зображення:')
+    return WAITING_ACTION
+
+async def image_description(update:Update,context:ContextTypes.DEFAULT_TYPE):
+    image = await user_answer_handler(update,context)
+    prompt = load_prompt('photo')
+    response = await chat_gpt.send_image_description(prompt,image)
+    await send_text(update,context,response)
+    button = {'quit': "Закінчити",
+              'recognize': 'Розпізнати ще'
+              }
+    await send_text_buttons(update, context, button)
     return WAITING_ACTION
 
 common_handlers = [
-                    CommandHandler("start", start),
-                    CommandHandler("random", random),
-                    CommandHandler("gpt", gpt),
-                    CommandHandler("talk", talk),
-                    CommandHandler("quiz", quiz),
-                    CommandHandler('voicegpt',voice_gpt)
+    CommandHandler("start", start),
+    CommandHandler("random", random),
+    CommandHandler("gpt", gpt),
+    CommandHandler("talk", talk),
+    CommandHandler("quiz", quiz),
+    CommandHandler('voicegpt',voice_gpt),
+    CommandHandler('imagerecognized',image_recognized)
                     ]
 
 conv_handler = ConversationHandler(
     entry_points=common_handlers,
     states={
-        WAITING_ACTION: [CallbackQueryHandler(button_answer, pattern="^quit$"),
-                         CallbackQueryHandler(button_answer, pattern="^random_"),
-                         CallbackQueryHandler(button_answer, pattern="^talk_"),
-                         CallbackQueryHandler(button_answer, pattern="^quiz_"),
-                         CallbackQueryHandler(button_answer, pattern="^other$"),
+        WAITING_ACTION: [CallbackQueryHandler(button_answer,pattern="^quit$"),
+                         CallbackQueryHandler(button_answer,pattern="^random_"),
+                         CallbackQueryHandler(button_answer,pattern="^talk_"),
+                         CallbackQueryHandler(button_answer,pattern="^quiz_"),
+                         CallbackQueryHandler(button_answer,pattern="^other$"),
+                         CallbackQueryHandler(button_answer,pattern="^recognize$"),
                          MessageHandler(filters.TEXT & ~filters.COMMAND, answer_gpt),
-                         MessageHandler(filters.VOICE & ~filters.COMMAND, voice_answer)
+                         MessageHandler(filters.VOICE & ~filters.COMMAND,voice_answer),
+                         MessageHandler(filters.PHOTO & ~filters.COMMAND,image_description)
                          ],
-        WAITING_ANSWER: [MessageHandler(filters.TEXT & ~filters.COMMAND, answer_quiz)],
-
-    },
+        WAITING_ANSWER:[MessageHandler(filters.TEXT & ~filters.COMMAND, answer_quiz)],
+            },
     fallbacks=common_handlers,
 )
 app.add_handler(conv_handler)
