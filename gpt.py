@@ -16,7 +16,7 @@ class ChatGptService:
 
     async def send_message_list(self) -> str:
         completion = self.client.chat.completions.create(
-            model= 'gpt-5-nano', #"gpt-5.6-luna",  # 'gpt-6-luna'
+            model= 'gpt-6-luna', #'gpt-5-nano', #"gpt-5.6-luna",  # 'gpt-6-luna'
             messages=self.message_list,
             max_completion_tokens=3000,
         )
