@@ -1,12 +1,12 @@
 import os
 
 import openai
-from telegram import Update
+from telegram import Update, Voice
 from telegram.ext import (ApplicationBuilder, CallbackQueryHandler, ContextTypes, CommandHandler, MessageHandler,
                           filters, ConversationHandler)
 import credentials
 from gpt import ChatGptService
-from util import (load_message, send_text, send_image, show_main_menu,
+from util import (load_message, send_text, send_image, show_main_menu, voice_to_text,text_to_voice,
                   user_answer_handler, load_prompt, send_text_buttons, button_handler)
 
 chat_gpt = ChatGptService(os.getenv('OPENAI_API_KEY'))#(credentials.CHAT_GPT_TOKEN)
@@ -14,10 +14,7 @@ app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 
 WAITING_ACTION = 1
 WAITING_ANSWER = 2
-
-# result = 0
-# count_questions = 0
-
+WAITING_VOICE = 3
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = load_message('main')
@@ -28,9 +25,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         'random': 'Дізнатися випадковий цікавий факт 🧠',
         'gpt': 'Задати питання чату GPT 🤖',
         'talk': 'Поговорити з відомою особистістю 👤',
-        'quiz': 'Взяти участь у квізі ❓'
+        'quiz': 'Взяти участь у квізі ❓',
+        'voicegpt': 'Голосовой GPT 🗣️'
 
-    })
+        })
 
 async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
     prompt_text = load_prompt('random',context)
@@ -149,12 +147,35 @@ async def answer_quiz(update:Update,context:ContextTypes.DEFAULT_TYPE):
     await send_text_buttons(update, context, button)
     return WAITING_ACTION
 
+async def voice_gpt(update:Update,context:ContextTypes.DEFAULT_TYPE):
+    await send_text(update,context,"Що б ви хотіли дізнатись? ")
+    chat_gpt.set_prompt(load_prompt('voice'))
+    return WAITING_ACTION
+
+async def voice_answer(update:Update,context:ContextTypes.DEFAULT_TYPE):
+    user_input = await user_answer_handler(update, context)
+
+    button = {'quit': "Завершити",
+              }
+    if isinstance(user_input,Voice):
+        user_input_text = await voice_to_text(update,context,user_input)
+        await chat_gpt.add_message(user_input_text)
+        response = await chat_gpt.send_message_list()
+        await text_to_voice(update,context,response)
+        await send_text_buttons(update, context, button, "Продовжуйте або завершіть діалог")
+    else:
+        voice_response = 'Це не голосове, оберіть іншу команду'
+        await send_text_buttons(update, context, button, voice_response)
+
+    return WAITING_ACTION
+
 common_handlers = [
-    CommandHandler("start", start),
-    CommandHandler("random", random),
-    CommandHandler("gpt", gpt),
-    CommandHandler("talk", talk),
-    CommandHandler("quiz", quiz),
+                    CommandHandler("start", start),
+                    CommandHandler("random", random),
+                    CommandHandler("gpt", gpt),
+                    CommandHandler("talk", talk),
+                    CommandHandler("quiz", quiz),
+                    CommandHandler('voicegpt',voice_gpt)
                     ]
 
 conv_handler = ConversationHandler(
@@ -165,11 +186,12 @@ conv_handler = ConversationHandler(
                          CallbackQueryHandler(button_answer, pattern="^talk_"),
                          CallbackQueryHandler(button_answer, pattern="^quiz_"),
                          CallbackQueryHandler(button_answer, pattern="^other$"),
-                         MessageHandler(filters.TEXT & ~filters.COMMAND, answer_gpt)
+                         MessageHandler(filters.TEXT & ~filters.COMMAND, answer_gpt),
+                         MessageHandler(filters.VOICE & ~filters.COMMAND, voice_answer)
                          ],
-        WAITING_ANSWER: [MessageHandler(filters.TEXT & ~filters.COMMAND, answer_quiz)]
+        WAITING_ANSWER: [MessageHandler(filters.TEXT & ~filters.COMMAND, answer_quiz)],
 
-            },
+    },
     fallbacks=common_handlers,
 )
 app.add_handler(conv_handler)
