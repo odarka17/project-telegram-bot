@@ -37,3 +37,17 @@ class ChatGptService:
         self.message_list.append({"role": "system", "content": prompt_text})
         self.message_list.append({"role": "user", "content": message_text})
         return await self.send_message_list()
+
+    async def send_image_description(self,prompt_text:str,message):
+        self.message_list.clear()
+        self.message_list.append({"role":"system","content":prompt_text})
+        self.message_list.append({"role": "user", "content":
+            [
+               {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": f"data:image/jpeg;base64,{message}"
+                    },
+                },]
+                                  })
+        return await self.send_message_list()
