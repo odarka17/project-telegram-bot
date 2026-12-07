@@ -54,6 +54,7 @@ async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def button_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
     button = await button_handler(update,context)
+
     if 'quite' in button:
             await send_text(update, context, load_message('menu'))
             return ConversationHandler.END

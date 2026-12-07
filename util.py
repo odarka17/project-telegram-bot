@@ -134,7 +134,7 @@ async def button_handler(update: Update,
                                    context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-
+    print(query.data)
     context.user_data['last_button'] = query.data
     return query.data
 
@@ -198,9 +198,6 @@ async def text_to_voice(update: Update,context: ContextTypes.DEFAULT_TYPE,voice_
         return voice_stream
     finally:
         voice_stream.close()
-
-
-
 
 
 
