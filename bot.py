@@ -45,7 +45,7 @@ async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
         response = await chat_gpt.send_message_list()
     except openai.RateLimitError as e:
         await send_text(update,context,'Не можу знайти,спробуй ще')
-    buttons = {'quite': "Закінчити",
+    buttons = {'quit': "Закінчити",
                'random_more': "Хочу ще факт",
                }
     await send_text_buttons(update, context, buttons,response)
@@ -56,7 +56,7 @@ async def button_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
     button = await button_handler(update,context)
     if button is None:
         return WAITING_ACTION_GPT
-    if 'quite' in button:
+    if 'quit' in button:
             await send_text(update, context, load_message('menu'))
             return ConversationHandler.END
 
@@ -99,7 +99,7 @@ async def answer_gpt(update: Update,context:ContextTypes.DEFAULT_TYPE):
     user_message = await user_answer_handler(update, context)
     await chat_gpt.add_message(user_message)
     response = await chat_gpt.send_message_list()
-    button = {'quite': "Закінчити",
+    button = {'quit': "Закінчити",
                }
     await send_text_buttons(update, context, button,response)
     return WAITING_ACTION_GPT
@@ -143,7 +143,7 @@ async def answer_quiz(update:Update,context:ContextTypes.DEFAULT_TYPE):
     response = await chat_gpt.send_message_list()
     if 'Правильно!' in response:
         context.user_data['result'] += 1
-    button = {'quite': "Закінчити",
+    button = {'quit': "Закінчити",
               'quiz_more': 'Ще питання',
               'other': 'Обрати іншу тему'
               }
@@ -159,7 +159,7 @@ async def voice_gpt(update:Update,context:ContextTypes.DEFAULT_TYPE):
 
 async def voice_answer(update:Update,context:ContextTypes.DEFAULT_TYPE):
     user_input = await user_answer_handler(update, context)
-    button = {'quite': "Закінчити",
+    button = {'quit': "Закінчити",
               }
 
     user_input_text = await voice_to_text(update,context,user_input)
@@ -181,7 +181,7 @@ async def image_description(update:Update,context:ContextTypes.DEFAULT_TYPE):
     image = await user_answer_handler(update,context)
     prompt = load_prompt('photo')
     response = await chat_gpt.send_image_description(prompt,image)
-    button = {'quite': "Закінчити",
+    button = {'quit': "Закінчити",
               'recognize': 'Розпізнати ще'
               }
     await send_text_buttons(update, context, button,response)
@@ -200,21 +200,21 @@ common_handlers = [
 conv_handler = ConversationHandler(
     entry_points=common_handlers,
     states={
-        WAITING_BUTTON: [CallbackQueryHandler(button_answer,pattern="^quite$"),
+        WAITING_BUTTON: [CallbackQueryHandler(button_answer,pattern="^quit$"),
                          CallbackQueryHandler(button_answer,pattern="^random_"),
                          CallbackQueryHandler(button_answer,pattern="^talk_"),
 
                          ],
-        WAITING_ACTION_GPT:[CallbackQueryHandler(button_answer,pattern="^quite$"),
+        WAITING_ACTION_GPT:[CallbackQueryHandler(button_answer,pattern="^quit$"),
                             MessageHandler(filters.TEXT & ~filters.COMMAND, answer_gpt)
                            ],
-        WAITING_ACTION_QUIZ:[CallbackQueryHandler(button_answer,pattern="^quite$"),
+        WAITING_ACTION_QUIZ:[CallbackQueryHandler(button_answer,pattern="^quit$"),
             CallbackQueryHandler(button_answer,pattern="^quiz_"),
                              CallbackQueryHandler(button_answer,pattern="^other$"),
                              MessageHandler(filters.TEXT & ~filters.COMMAND, answer_quiz)],
-        WAITING_ACTION_VOICE:[CallbackQueryHandler(button_answer,pattern="^quite$"),
+        WAITING_ACTION_VOICE:[CallbackQueryHandler(button_answer,pattern="^quit$"),
             MessageHandler(filters.VOICE & ~filters.COMMAND,voice_answer)],
-        WAITING_ACTION_RECOGNIZE:[CallbackQueryHandler(button_answer,pattern="^quite$"),
+        WAITING_ACTION_RECOGNIZE:[CallbackQueryHandler(button_answer,pattern="^quit$"),
             CallbackQueryHandler(button_answer,pattern="^recognize$"),
                                   MessageHandler(filters.PHOTO & ~filters.COMMAND,image_description)]
             },
