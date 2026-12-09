@@ -43,13 +43,12 @@ async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_gpt.set_prompt(prompt_text)
     try:
         response = await chat_gpt.send_message_list()
-        await send_text(update, context, response)
     except openai.RateLimitError as e:
         await send_text(update,context,'Не можу знайти,спробуй ще')
     buttons = {'quite': "Закінчити",
                'random_more': "Хочу ще факт",
                }
-    await send_text_buttons(update, context, buttons)
+    await send_text_buttons(update, context, buttons,response)
     return WAITING_BUTTON
 
 
@@ -69,10 +68,9 @@ async def button_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
         chat_gpt.set_prompt(gpt_prompt)
         await send_image(update, context, button)
         response = await chat_gpt.send_message_list()
-        await send_text(update, context, response)
         button_quit = {'quit': "Закінчити",
                   }
-        await send_text_buttons(update, context, button_quit)
+        await send_text_buttons(update, context, button_quit,response)
         return WAITING_ACTION_GPT
 
     elif 'quiz_' in button:
@@ -86,7 +84,6 @@ async def button_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await quiz(update,context)
 
     elif 'recognize' in button:
-        # await send_text(update,context,'Додай зображення: ')
         return await image_recognized(update,context)
 
 async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -102,25 +99,22 @@ async def answer_gpt(update: Update,context:ContextTypes.DEFAULT_TYPE):
     user_message = await user_answer_handler(update, context)
     await chat_gpt.add_message(user_message)
     response = await chat_gpt.send_message_list()
-    await send_text(update,context,response)
     button = {'quite': "Закінчити",
                }
-    await send_text_buttons(update, context, button)
+    await send_text_buttons(update, context, button,response)
     return WAITING_ACTION_GPT
 
 async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await clear_buttons(update, context)
     text = load_message('talk')
     await send_image(update, context, 'talk')
-    await send_text(update,context,text)
     famous = {
         'talk_cobain': 'Курт Кобейн',
         'talk_queen': 'Єлизавета II',
         'talk_tolkien': 'Джон Толкін',
         'talk_nietzsche': 'Фрідріх Ніцше',
         'talk_hawking': 'Стівен Гокінг'}
-    await send_text_buttons(update, context,
-                            buttons=famous)
+    await send_text_buttons(update, context,famous,text)
     return WAITING_BUTTON
 
 async def quiz(update:Update,context: ContextTypes.DEFAULT_TYPE):
@@ -130,12 +124,11 @@ async def quiz(update:Update,context: ContextTypes.DEFAULT_TYPE):
     context.user_data['count_questions'] = 0
     context.user_data['result'] = 0
     await send_image(update, context, 'quiz')
-    await send_text(update,context,load_message('quiz'))
     buttons = {'quiz_prog':"Python",
                'quiz_math': "Математика",
                'quiz_biology': "Біологія"
                }
-    await send_text_buttons(update,context,buttons)
+    await send_text_buttons(update,context,buttons,load_message('quiz'))
     return WAITING_ACTION_QUIZ
 
 async def answer_quiz(update:Update,context:ContextTypes.DEFAULT_TYPE):
@@ -150,12 +143,11 @@ async def answer_quiz(update:Update,context:ContextTypes.DEFAULT_TYPE):
     response = await chat_gpt.send_message_list()
     if 'Правильно!' in response:
         context.user_data['result'] += 1
-    await send_text(update, context, f'{response} \nВаш результат:{context.user_data.get("result")}/{context.user_data.get("count_questions")} ')
     button = {'quite': "Закінчити",
               'quiz_more': 'Ще питання',
               'other': 'Обрати іншу тему'
               }
-    await send_text_buttons(update, context, button)
+    await send_text_buttons(update, context, button, f'{response} \nВаш результат:{context.user_data.get("result")}/{context.user_data.get("count_questions")}')
     return WAITING_ACTION_QUIZ
 
 async def voice_gpt(update:Update,context:ContextTypes.DEFAULT_TYPE):
@@ -167,7 +159,7 @@ async def voice_gpt(update:Update,context:ContextTypes.DEFAULT_TYPE):
 
 async def voice_answer(update:Update,context:ContextTypes.DEFAULT_TYPE):
     user_input = await user_answer_handler(update, context)
-    button = {'quite': "Завершити",
+    button = {'quite': "Закінчити",
               }
 
     user_input_text = await voice_to_text(update,context,user_input)
@@ -182,18 +174,17 @@ async def voice_answer(update:Update,context:ContextTypes.DEFAULT_TYPE):
 async def image_recognized(update:Update,context:ContextTypes.DEFAULT_TYPE):
     await clear_buttons(update, context)
     await send_image(update,context,'recognize')
-    await send_text(update, context,'Додай зображення:')
+    await send_text(update, context,'Додайте зображення:')
     return WAITING_ACTION_RECOGNIZE
 
 async def image_description(update:Update,context:ContextTypes.DEFAULT_TYPE):
     image = await user_answer_handler(update,context)
     prompt = load_prompt('photo')
     response = await chat_gpt.send_image_description(prompt,image)
-    await send_text(update,context,response)
     button = {'quite': "Закінчити",
               'recognize': 'Розпізнати ще'
               }
-    await send_text_buttons(update, context, button)
+    await send_text_buttons(update, context, button,response)
     return WAITING_ACTION_RECOGNIZE
 
 common_handlers = [
